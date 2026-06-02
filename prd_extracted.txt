@@ -1,0 +1,559 @@
+PRODUCT REQUIREMENTS DOCUMENT
+Customer Master Data Entry System
+A comprehensive specification for customer onboarding, PAN management, credit control, and notification configuration
+Document Version
+1.0
+Status
+Draft — Ready for Review
+Prepared For
+Development & QA Teams
+Domain
+Accounting / ERP / Billing System
+Target Market
+Nepal (with foreign customer support)
+Date
+May 26, 2026
+Table of Contents
+1. Executive Summary
+This Product Requirements Document (PRD) defines the functional and technical requirements for the Customer Master Data Entry module of a billing/ERP system designed for use in Nepal, with support for foreign customers. The module covers customer registration, tax identification (PAN), credit policy configuration, rate scheme management, and notification settings.
+The system must handle real-world edge cases including multinational companies with Nepal registrations, small cash sales without PAN, proprietorship businesses sharing a PAN across multiple entities, and dynamic credit policy changes.
+Key Objectives
+• Accurate customer registration with flexible name and code management
+• Strict PAN validation for Nepal customers; lenient handling for foreign customers
+• Configurable credit days and credit limits with actionable override policies
+• Rate scheme assignment per customer or dealer group
+• SMS / WhatsApp / Email notifications for bills and payment receipts
+• Support for billing and shipping address separation
+2. Scope
+2.1 In Scope
+Customer Name and Customer Code entry, validation, and persistence
+PAN (Permanent Account Number) field with Nepal-specific format enforcement
+Foreign customer PAN handling with relaxed constraints
+Credit days and credit limit configuration with Ignore / Warn / Block actions
+Contact person, billing address, and shipping address management
+Customer-specific rate scheme assignment
+SMS, WhatsApp, and Email notification triggers for bills and payments
+User-Defined Fields (UDF) for extensibility
+Duplicate PAN detection with contextual warning messages
+2.2 Out of Scope
+General ledger or accounting module internals
+Inventory or product catalog management
+Tax filing or CBMS integration (referenced as downstream dependency only)
+Multi-currency or foreign exchange handling
+3. Stakeholders & User Roles
+Stakeholder
+Role
+Primary Concern
+Billing Staff
+End User
+Fast, accurate customer creation & billing
+Sales Team
+End User
+Credit policy visibility and rate scheme accuracy
+Finance Manager
+Approver
+Credit limit enforcement and PAN compliance
+System Administrator
+Config
+UDF management and feature toggling
+ERP Developer
+Implementer
+API contracts and validation rules
+Nepal Tax Authority
+External Regulator
+PAN format compliance and CBMS reporting
+4. Functional Requirements
+4.1 Customer Name
+The Customer Name field must accept and store the full legal name of a customer entity without truncation.
+ID
+Requirement
+Priority
+Notes
+FR-001
+Accept customer names of arbitrary length (including very long names)
+High
+Database column must not enforce short varchar limit
+FR-002
+Support spaces, apostrophes, and special characters in customer names
+High
+Real names include characters like O'Brien, G4S
+FR-003
+Persist name to database upon save action
+High
+Name saved as part of full record commit
+FR-004
+Display the full name in all billing and report screens
+Medium
+Truncate only in UI labels; never in stored data
+4.2 Customer Code
+The Customer Code is a short, unique identifier sent with every transaction instead of the full customer name. It is immutable once saved and used in any transaction.
+ID
+Requirement
+Priority
+Notes
+FR-005
+Customer Code field must be unique across all customers
+High
+Enforce uniqueness at both UI and database level
+FR-006
+Customer Code must be locked/non-editable after initial save
+High
+Display as read-only after first commit
+FR-007
+Customer cannot be deleted if they appear in any transaction record
+High
+Check sales bills and other transaction tables before delete
+FR-008
+System must support a user-defined coding convention (e.g., CG00006)
+Medium
+No enforced format; document convention in help text
+FR-009
+System should suggest next sequence number if coding pattern is detected
+Low
+Nice-to-have; reduces manual errors
+Customer Code Convention Example
+• C = Customer prefix
+• G = First letter of customer name (e.g., G4S)
+• 00006 = Zero-padded sequential number
+• Result: CG00001, CG00002, ... CG00006
+4.3 PAN Number
+PAN (Permanent Account Number) is Nepal's tax identification number. Validation rules differ between Nepal-based and foreign customers.
+4.3.1 Nepal Customers
+ID
+Requirement
+Priority
+Notes
+FR-010
+PAN is mandatory for all Nepal-based customers used in billing
+High
+Except cash sales (see FR-016)
+FR-011
+PAN must be exactly 9 characters long
+High
+Reject on save if < 9 or > 9 characters
+FR-012
+PAN must be numeric only (no alphabets or symbols)
+High
+Regex: ^[0-9]{9}$
+FR-013
+Customer classification as Nepal or Foreign is determined by the Country field
+High
+Country = Nepal triggers strict PAN rules
+FR-014
+Multinational companies with Nepal branch registration are treated as local
+High
+If Nepal PAN exists, classify as local regardless of foreign presence
+4.3.2 Foreign Customers
+ID
+Requirement
+Priority
+Notes
+FR-015
+PAN is not mandatory for foreign customers
+High
+Do not enforce PAN field as required
+FR-015b
+Foreign customer PAN / tax ID may be any format or length
+High
+Accept alphanumeric, any length
+4.3.3 Cash Sales Exception
+ID
+Requirement
+Priority
+Notes
+FR-016
+Allow creation of a generic cash customer without a PAN
+High
+Small transactions (e.g., Rs. 200) may not have PAN
+FR-017
+Cash sale customer should be reusable across one-off low-value sales
+Medium
+Single generic record shared for anonymous cash sales
+4.3.4 PAN Duplication Handling
+ID
+Requirement
+Priority
+Notes
+FR-018
+Check entered PAN against all existing customer records on entry
+High
+Real-time or on-save check
+FR-019
+If duplicate PAN detected, display a warning: 'This PAN is already used in [Customer Name]. Do you want to continue?'
+High
+Allow user to proceed if Yes; do not auto-block
+FR-020
+Show which existing customer(s) use the same PAN in the warning
+High
+Enables user to verify proprietorship legitimacy
+FR-021
+If Private Limited company PAN is duplicated, display elevated concern warning
+Medium
+Pvt. Ltd. must have unique PAN by law
+FR-022
+Allow save even with duplicate PAN if user confirms
+High
+Proprietors may legitimately share PAN across businesses
+FR-023
+PAN entered for billing is submitted to CBMS; validate accuracy at entry time
+High
+Post-CBMS corrections are complex and compliance-risky
+4.4 Credit Configuration
+Credit configuration controls how much and how long a customer may purchase on credit before the system intervenes.
+4.4.1 Credit Days
+ID
+Requirement
+Priority
+Notes
+FR-024
+Credit Days field specifies the number of days a customer may purchase on credit
+High
+Default: 30 days
+FR-025
+Credit Days value of 0 means unlimited credit days (no time restriction)
+High
+Distinguish from empty/null; document clearly
+FR-026
+Negative credit days must not be allowed
+High
+Validate: value >= 0
+FR-027
+Credit Days must be editable at any time without transaction history restriction
+Medium
+Policy changes should take immediate effect
+4.4.2 Credit Limit
+ID
+Requirement
+Priority
+Notes
+FR-028
+Credit Limit field specifies the maximum outstanding amount allowed on credit
+High
+In local currency (NPR)
+FR-029
+Credit Limit is independently configurable per customer
+High
+Separate from credit days
+FR-030
+Credit Limit must be editable at any time
+Medium
+Business conditions change
+4.4.3 Override Actions
+ID
+Requirement
+Priority
+Notes
+FR-031
+When credit days are exceeded, apply one of three actions: Ignore, Warn, Block
+High
+Applied per customer or globally
+FR-032
+When credit limit is exceeded, apply one of three actions: Ignore, Warn, Block
+High
+Same action set as credit days
+FR-033
+Block: Prevent new billing or order entry for the customer
+High
+Hard stop at billing screen
+FR-034
+Warn: Allow billing to proceed but display a visible warning to the user
+High
+Warning shown at billing / order screen
+FR-035
+Ignore: No system intervention; salesman proceeds normally
+High
+System default action
+FR-036
+Default action for both credit days and credit limit must be 'Ignore'
+High
+Matches documented default behavior
+Credit Policy Example — G4S Security Service
+• Credit Days: 30 | Credit Limit: NPR 20,00,000 | Action: Block
+• Scenario: G4S has not paid for 40 days. New order arrives.
+• System checks oldest unpaid invoice: 40 days > 30 days limit.
+• Block action triggered: new billing rejected until overdue is cleared or policy changed.
+• Finance can reduce limit to NPR 5,00,000 to incentivize partial repayment.
+4.5 Contact Person
+ID
+Requirement
+Priority
+Notes
+FR-037
+Store a primary contact person name per customer
+Medium
+Used for phone/email correspondence
+FR-038
+Contact person field is free text; no format restriction
+Low
+No validation required
+4.6 Rate Schemes
+Rate schemes allow different selling prices to be applied automatically based on the customer or dealer group.
+ID
+Requirement
+Priority
+Notes
+FR-039
+System must support creation of multiple named rate schemes
+High
+e.g., 'Premium Dealer', 'Standard Retail'
+FR-040
+Each rate scheme defines product-wise prices
+High
+Price per product overrides the default catalog price
+FR-041
+A rate scheme can be assigned to a customer in the customer master
+High
+Assignment persists and auto-applies at billing
+FR-042
+At billing time, if a rate scheme is assigned, the scheme price auto-populates
+High
+e.g., Default Rs. 50 overridden by scheme Rs. 48
+FR-043
+Rate scheme assignment is editable at any time
+Medium
+Customer tier may change over time
+4.7 Notification Configuration
+The system should send automatic notifications when a bill is generated or payment is received.
+ID
+Requirement
+Priority
+Notes
+FR-044
+Send SMS to customer when a bill is generated
+High
+Reduces billing disputes
+FR-045
+Send SMS to customer when a payment is received and recorded
+High
+Prevents internal fraud; confirms receipt
+FR-046
+Support WhatsApp as an alternative to SMS for notifications
+Medium
+Lower cost channel
+FR-047
+Support Email as a notification channel
+Medium
+For formal billing communication
+FR-048
+Notification channel (SMS / WhatsApp / Email) configurable per customer
+Medium
+Based on customer preference and cost
+FR-049
+Notifications must be enableable/disableable per customer
+High
+Not all customers require notifications
+Anti-Fraud Benefit of Payment SMS
+• Without SMS: Staff can record Rs. 5,00,000 received but enter only Rs. 50,000 in the system.
+• With SMS: Customer receives 'Rs. 5,00,000 received' confirmation instantly.
+• Discrepancy becomes immediately detectable; fraud risk significantly reduced.
+4.8 Addresses
+ID
+Requirement
+Priority
+Notes
+FR-050
+Store a Billing Address per customer (used for invoicing and accounting)
+High
+Set once in customer master
+FR-051
+Store a default Shipping Address per customer (physical delivery location)
+High
+Set in customer master as default
+FR-052
+Shipping address must be overridable at the time of billing
+High
+Customer may request delivery to different location
+FR-053
+Billing address is fixed per billing record; not overridable at billing time
+Medium
+Billing address changes in master; historical bills retain old address
+4.9 User-Defined Fields (UDF)
+ID
+Requirement
+Priority
+Notes
+FR-054
+System must support creation of additional fields via UDF configuration
+High
+Extensibility for varied client needs
+FR-055
+UDFs can be of types: text, number, date, dropdown
+Medium
+Basic types to start
+FR-056
+System admin can show/hide standard fields (credit days, credit limit, PAN) per client deployment
+High
+Field visibility configurable without code change
+FR-057
+Hidden fields can be re-enabled later without data loss
+High
+Toggle visibility, not existence
+5. Non-Functional Requirements
+Category
+Requirement
+Detail
+Performance
+PAN duplicate check
+Must return result within 500ms for databases up to 100,000 customer records
+Performance
+Customer save
+Full record commit (including UDFs) within 2 seconds
+Reliability
+Data integrity
+Customer Code and PAN immutability enforced at database constraint level, not only UI
+Security
+Audit trail
+All changes to credit limits and credit days must be logged with user, timestamp, and old/new values
+Usability
+Warning visibility
+PAN duplication warnings must be prominently displayed; not dismissible without explicit user acknowledgment
+Compliance
+CBMS readiness
+PAN data submitted to billing must match Nepal Tax Authority format exactly
+Scalability
+UDF
+System must support up to 20 UDFs per customer without schema migration
+Localizability
+Language
+Nepali language UI must be supportable; mixed-script data (Nepali in fields) must render correctly
+6. Business Rules
+BR-001: Customer Code Immutability
+Once a Customer Code is saved to the database, it must never be changeable by any user, including administrators. The code is referenced in all transaction records and changing it would break referential integrity.
+BR-002: Transaction-Linked Customer Deletion Prevention
+A customer record must not be deleted if that customer appears in any sales bill, purchase record, or financial transaction. The system must check all linked tables before permitting deletion.
+BR-003: Nepal PAN Format Rule
+For any customer whose Country field is set to Nepal, the PAN must be exactly 9 numeric digits. Alphanumeric characters, special symbols, and lengths other than 9 are invalid and must be rejected.
+BR-004: Proprietorship PAN Sharing
+A sole proprietor in Nepal may operate multiple businesses under the same PAN. The system must allow the same PAN to be saved for multiple customers, but must display a clear warning each time a duplicate is detected.
+BR-005: Private Limited Company PAN Uniqueness
+A Private Limited (Pvt. Ltd.) company must by law hold its own unique PAN. If a Pvt. Ltd. customer is being created with a PAN already in use, the system must display an elevated warning indicating that this situation warrants investigation.
+BR-006: CBMS PAN Immutability Post-Submission
+Once a customer's PAN has been submitted to CBMS via a billing transaction, the PAN cannot be easily corrected. The system must therefore enforce strong validation at customer creation time to prevent incorrect PAN entries from reaching CBMS.
+BR-007: Credit Days Zero Interpretation
+A Credit Days value of zero (0) means the customer has unlimited credit days — there is no time-based restriction. It does not mean credit is not allowed. Negative values are prohibited.
+BR-008: Default Credit Override Action
+The default action when credit days or credit limit is exceeded must be Ignore (no system intervention). Warn and Block require explicit configuration by the user.
+7. Validation & Error Handling
+ID
+Field
+Validation Rule
+Error Message
+VR-001
+Customer Code
+Must be unique; immutable after save
+Customer Code already exists
+VR-002
+Customer Name
+Required; no length restriction
+Customer Name is required
+VR-003
+PAN (Nepal)
+Required for billing; exactly 9 numeric digits
+PAN must be exactly 9 digits (numeric only)
+VR-004
+PAN (Nepal)
+Must not duplicate except with user confirmation
+This PAN is already used in [Customer]. Continue?
+VR-005
+PAN (Foreign)
+Optional; any format accepted
+(No validation error)
+VR-006
+Credit Days
+Non-negative integer only
+Credit Days cannot be negative
+VR-007
+Credit Limit
+Non-negative number only
+Credit Limit cannot be negative
+VR-008
+Country
+Required; drives Nepal vs. Foreign classification
+Country is required
+VR-009
+Shipping Address
+Overridable at billing; not required to match master
+(Informational prompt if changed)
+8. UI / UX Requirements
+8.1 Customer Master Form Layout
+Fields must be grouped logically: Basic Info, Tax Info, Credit Policy, Contact & Address, Notifications, UDFs
+Customer Code field must visually indicate read-only state after first save
+Country selection must update PAN field label and validation rules dynamically
+PAN duplication warning must appear prominently (dialog or bottom alert bar), not silently in background
+8.2 Credit Policy Section
+Credit Days and Credit Limit fields should be adjacent for visual pairing
+Override action dropdown (Ignore / Warn / Block) must appear directly below each field
+Color-coded labels recommended: Ignore (green), Warn (amber), Block (red)
+8.3 Notification Settings
+Toggle switches recommended for SMS, WhatsApp, Email channels
+Phone number and email fields should appear/disappear based on enabled channels
+8.4 Field Configurability
+Admin panel must allow toggling visibility of optional fields per deployment
+Hidden fields must not affect form submission or data integrity
+9. Dependencies & Integrations
+System / Service
+Integration Point
+Notes
+CBMS
+PAN submitted via billing transactions
+PAN format errors post-submission are difficult to reverse
+SMS Gateway
+Outbound SMS on bill/payment events
+Provider TBD; must support Nepal telecom operators
+WhatsApp Business API
+Outbound WhatsApp notifications
+Optional channel; lower cost than SMS
+Email Server / SMTP
+Outbound email notifications
+Standard SMTP integration
+Billing Module
+Reads customer credit policy at order/billing time
+Block/Warn/Ignore logic triggered here
+Sales Transaction DB
+Checks for customer usage before deletion
+Foreign key constraint on customer code
+10. Open Questions & Assumptions
+10.1 Open Questions
+Q1: Is there a maximum number of UDFs the system should support? (Assumed: 20)
+Q2: Should PAN validation be enforced at form submission or in real-time on field blur?
+Q3: What is the maximum credit days value allowed? (Assumed: no upper limit other than reasonable integer)
+Q4: Should Block action require a supervisor override to proceed, or is it a hard stop?
+Q5: Should rate scheme changes retroactively affect pending uninvoiced orders?
+Q6: Is multi-contact-person support required (one-to-many contacts per customer)?
+Q7: What notification provider(s) are already contracted or preferred?
+10.2 Assumptions
+Customers are identified as Nepal or Foreign solely via the Country field; no secondary classification exists
+A single generic 'Cash Customer' record is acceptable for all anonymous low-value cash sales
+Credit Days = 0 means unlimited; this is distinct from leaving the field empty
+The Ignore action is the system default for both credit days and credit limit overrides
+PAN duplication warnings are advisory; the system never blocks save on duplication alone
+Rate scheme prices override catalog prices; partial overrides per product are supported
+11. Appendix
+11.1 Glossary
+Term
+Definition
+PAN
+Permanent Account Number — Nepal's 9-digit numeric tax ID issued by the Inland Revenue Department
+CBMS
+Central Billing Management System — Nepal government's centralized tax billing and monitoring platform
+Credit Days
+The number of days a customer is allowed to defer payment after receiving goods or services
+Credit Limit
+The maximum outstanding credit balance (in NPR) allowed for a customer at any time
+UDF
+User-Defined Field — custom fields added by the system administrator to extend the standard data model
+Rate Scheme
+A named set of product-specific selling prices assigned to a customer or group
+Proprietorship
+A business owned and operated by a single individual, who may use the same PAN for multiple business entities
+Block
+A credit override action that prevents new billing until the customer's credit status is resolved
+Warn
+A credit override action that alerts the operator but allows billing to proceed
+Ignore
+A credit override action (and the system default) that takes no action when credit limits are exceeded
+11.2 Requirement ID Summary
+Functional Requirements: FR-001 through FR-057
+Business Rules: BR-001 through BR-008
+Validation Rules: VR-001 through VR-009
+— End of Document —

@@ -1,0 +1,9 @@
+services:
+  backend:
+    ports:
+      - "8081:8080"
+    environment:
+      # Connect to Postgres running on the host machine (your local Windows Postgres)
+      # Docker Desktop provides host.docker.internal for this purpose.
+      DATABASE_URL: "postgres://cms:xtni%40cstc123%24@host.docker.internal:5432/cms?sslmode=disable"
+
