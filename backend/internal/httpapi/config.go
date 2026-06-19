@@ -16,7 +16,7 @@ func LoadConfig() Config {
 	_ = godotenv.Load()
 
 	addr := envOr("ADDR", ":8080")
-	dbURL := envOr("DATABASE_URL", "postgres://cms:cms@localhost:5432/cms?sslmode=disable")
+	dbURL := envOr("DATABASE_URL", "postgres://cms:P12ab%23@localhost:5433/cms?sslmode=disable")
 	origin := envOr("CORS_ORIGIN", "http://localhost:5173")
 
 	return Config{

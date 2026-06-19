@@ -1,40 +1,4 @@
 services:
-  postgres:
-    image: postgres:16
-    container_name: cms-postgres
-    profiles: ["docker-db"]
-    environment:
-      POSTGRES_DB: cms
-      POSTGRES_USER: cms
-      POSTGRES_PASSWORD: cms
-    ports:
-      - "5432:5432"
-    volumes:
-      - cms_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cms -d cms"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
-  migrate:
-    image: postgres:16
-    profiles: ["docker-db"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-    volumes:
-      - ./backend/migrations:/migrations:ro
-    environment:
-      PGPASSWORD: cms
-    entrypoint:
-      [
-        "sh",
-        "-c",
-        "psql -h postgres -U cms -d cms -f /migrations/001_init.sql && psql -h postgres -U cms -d cms -f /migrations/002_field_validation.sql && psql -h postgres -U cms -d cms -f /migrations/003_customer_code_and_transactions.sql && psql -h postgres -U cms -d cms -f /migrations/004_erp_features.sql",
-      ]
-    restart: "no"
-
   backend:
     build:
       context: ./backend
@@ -42,11 +6,8 @@ services:
     container_name: cms-backend
     environment:
       ADDR: ":8080"
-      DATABASE_URL: "postgres://cms:cms@postgres:5432/cms?sslmode=disable"
+      # Connect to PostgreSQL on the host machine (not Docker)
+      DATABASE_URL: "postgres://cms:P12ab%23@host.docker.internal:5433/cms?sslmode=disable"
       CORS_ORIGIN: "http://localhost:5173"
     ports:
       - "8081:8080"
-
-volumes:
-  cms_pgdata:
-
